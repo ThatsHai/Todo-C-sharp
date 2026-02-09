@@ -1,0 +1,11 @@
+<!-- <input [value]="value" [disabled]="disabled" (onblur)="onTouched()" (input)="onInput()"> -->
+<form [formGroup]="form" class="grid grid-cols-1 space-x-1 space-y-2">
+  <h2>Name</h2>
+  <app-custom-input formControlName="name"></app-custom-input>
+  <h2>Password</h2>
+  <app-custom-input formControlName="password"></app-custom-input>
+
+  <h2>Type in currency</h2>
+  <app-form-currency formControlName="currency"></app-form-currency>
+  <div *ngIf="currency.errors?.['currencyInvalid']">Invalid currency value</div>
+</form>
