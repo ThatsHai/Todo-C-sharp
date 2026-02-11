@@ -1,13 +1,14 @@
 <div class="flex w-full items-center justify-center">
   <div class="w-1/4">
+    <app-new-todo-search></app-new-todo-search>
     <app-new-todo-input (add)="add($event)"></app-new-todo-input>
     <app-new-todo-list
       [todos]="todo2 | async"
       (toggle)="toggle($event)"
       (deleteItem)="deleteItem($event)"
     ></app-new-todo-list>
+    <button (click)="doSomething()">click here</button>
     <app-pagination-buttons></app-pagination-buttons>
-    <button (click)="logStore()">Here</button>
     <app-new-todo-filter (filterChange)="filterChange($event)"> </app-new-todo-filter>
   </div>
 </div>

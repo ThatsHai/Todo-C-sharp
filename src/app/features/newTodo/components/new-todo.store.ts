@@ -1,8 +1,9 @@
 import { Injectable } from '@angular/core';
 import { NewTodo } from '../models/newtodo.models';
 import { ComponentStore } from '@ngrx/component-store';
-import { exhaustMap, Observable, switchMap, tap, take, combineLatest } from 'rxjs';
+import { exhaustMap, Observable, switchMap, tap, take, combineLatest, debounceTime, distinctUntilChanged } from 'rxjs';
 import { NewTodoService } from '../services/new-todo.service';
+import { CreateNewTodoDto } from '../models/create-newtodo-dto.models';
 
 export interface NewTodoState {
   newTodo: NewTodo[];
@@ -13,7 +14,7 @@ export interface NewTodoState {
   filterType: 'all' | 'active' | 'completed';
 }
 
-@Injectable()
+@Injectable({ providedIn: 'root' })
 export class NewTodoStore extends ComponentStore<NewTodoState> {
   constructor(private readonly newTodoService: NewTodoService) {
     super({
@@ -23,13 +24,17 @@ export class NewTodoStore extends ComponentStore<NewTodoState> {
       search: '',
       filterType: 'all',
     });
+    this.fetchPagedFilteredTodo();
   }
 
   readonly newTodo$: Observable<NewTodo[]> = this.select((state) => state.newTodo);
   readonly page$: Observable<number> = this.select((state) => state.page);
   readonly filterType$: Observable<string> = this.select((state) => state.filterType);
   readonly pageSize$: Observable<number> = this.select((state) => state.pageSize);
-
+  readonly search$: Observable<string> = this.select((state) => state.search).pipe(
+    debounceTime(300),
+    distinctUntilChanged(),
+  );
   //Updaters:
   readonly addTodoLocal = this.updater((state, todo: NewTodo) => ({
     ...state,
@@ -65,19 +70,34 @@ export class NewTodoStore extends ComponentStore<NewTodoState> {
   readonly addNewTodo = this.effect<string>((taskName$) =>
     taskName$.pipe(
       exhaustMap((taskName) => {
-        const todo: NewTodo = {
-          id: '2',
+        const tempId = crypto.randomUUID();
+
+        const optimisticTodo: NewTodo = {
+          id: tempId,
           taskName,
           taskUserId: '1',
           taskCompleted: false,
         };
 
-        // optimistic update
-        this.addTodoLocal(todo);
+        const createDto: CreateNewTodoDto = {
+          taskName,
+          taskUserId: '1',
+          taskCompleted: false,
+        };
 
-        return this.newTodoService.add(todo).pipe(
+        this.addTodoLocal(optimisticTodo);
+
+        return this.newTodoService.add(createDto).pipe(
           tap({
-            error: () => this.removeTodo(todo.id), // rollback
+            next: (createdTodo) => {
+              this.replaceTodo({
+                tempId,
+                savedTodo: createdTodo,
+              });
+            },
+            error: () => {
+              this.removeTodo(tempId);
+            },
           }),
         );
       }),
@@ -110,6 +130,11 @@ export class NewTodoStore extends ComponentStore<NewTodoState> {
     ),
   );
 
+  readonly replaceTodo = this.updater((state, payload: { tempId: string; savedTodo: NewTodo }) => ({
+    ...state,
+    newTodo: state.newTodo.map((t) => (t.id === payload.tempId ? payload.savedTodo : t)),
+  }));
+
   readonly toggleTodo = this.effect<string>((id$) =>
     id$.pipe(
       exhaustMap((id) => {
@@ -127,23 +152,6 @@ export class NewTodoStore extends ComponentStore<NewTodoState> {
     ),
   );
 
-  readonly loadByFilter = this.effect<'all' | 'active' | 'completed'>((filter$) =>
-    filter$.pipe(
-      tap((filter) => this.setFilterType(filter)),
-      switchMap((filter) =>
-        this.page$.pipe(
-          take(1),
-          switchMap((page) =>
-            this.pageSize$.pipe(
-              take(1),
-              switchMap((pageSize) => this.newTodoService.changeFilter(filter, page, pageSize)),
-            ),
-          ),
-        ),
-      ),
-      tap((todos) => this.setTodos(todos)),
-    ),
-  );
 
   readonly setTodos = this.updater((state, todos: NewTodo[]) => ({
     ...state,
@@ -165,9 +173,9 @@ export class NewTodoStore extends ComponentStore<NewTodoState> {
 
   readonly fetchPagedFilteredTodo = this.effect<void>((trigger$) =>
     trigger$.pipe(
-      switchMap(() => combineLatest([this.filterType$, this.page$, this.pageSize$])),
-      switchMap(([filterType, page, pageSize]) =>
-        this.newTodoService.fetchPagedFilteredTodo(filterType, page, pageSize),
+      switchMap(() => combineLatest([this.filterType$, this.search$, this.page$, this.pageSize$])),
+      switchMap(([filterType, search, page, pageSize]) =>
+        this.newTodoService.fetchPagedFilteredTodo(filterType, search, page, pageSize),
       ),
       tap((todos) => this.setTodos(todos)),
     ),

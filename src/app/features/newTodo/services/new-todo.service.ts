@@ -3,6 +3,7 @@ import { Injectable, signal, computed } from '@angular/core';
 import { NewTodo } from '../models/newtodo.models';
 import { Observable } from 'rxjs';
 import { tap } from 'rxjs';
+import { CreateNewTodoDto } from '../models/create-newtodo-dto.models';
 
 @Injectable({ providedIn: 'root' })
 export class NewTodoService {
@@ -41,7 +42,7 @@ export class NewTodoService {
     });
   }
 
-  add(task: NewTodo) {
+  add(task: CreateNewTodoDto) {
     return this.http.post<NewTodo>('https://localhost:7081/newTasks', task);
   }
 
@@ -67,9 +68,9 @@ export class NewTodoService {
     );
   }
 
-  fetchPagedFilteredTodo(filterType: string = 'active', page: number, pageSize: number) {
+  fetchPagedFilteredTodo(filterType: string = 'active', search: string, page: number, pageSize: number) {
     return this.http.get<NewTodo[]>(
-      `https://localhost:7081/newTasks?page=${page}&pageSize=${pageSize}&status=${filterType}`,
+      `https://localhost:7081/newTasks?page=${page}&taskName=${search}&pageSize=${pageSize}&status=${filterType}`,
     );
   }
 }
